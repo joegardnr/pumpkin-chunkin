@@ -338,6 +338,9 @@
     if (roundStats.rottenSplits > 0) {
       rows.push({ label: "🪰 Rotten Splits", val: `-${roundStats.rottenSplits * 50}`, cls: "neg" });
     }
+    if (roundStats.yardTreeBreaks > 0) {
+      rows.push({ label: "🌳 Yard Tree Breaks", val: `-${roundStats.yardTreeBreaks * 50}`, cls: "neg" });
+    }
     if (roundStats.deerHits + roundStats.turkeyHits > 0) {
       rows.push({
         label: "🦌🦃 Wildlife Hits",
@@ -1015,15 +1018,46 @@
       }
     }
 
-    // 6. Tree trunk explosion check
+    // 6. Tree trunk collision check
     if (p.z < 55) {
       for (const tr of field.trees) {
+        if (tr.isYardTree && p.hitYardTree) continue;
         const ts = getPerspectiveScale(tr.y);
         const dist = Math.hypot(p.x - tr.x, p.y - tr.y);
         if (dist < tr.trunkRadius * ts + pHitR * 0.72) {
-          p.state = "exploded";
           tr.shakeTimer = 1.0;
           tr.hitCount++;
+
+          // Stand-alone yard tree: never counts as a tree hit or triggers cardinals
+          if (tr.isYardTree) {
+            p.hitYardTree = true;
+            if (Math.random() < 0.75) {
+              // 75%: Bounce off and veer offline (still able to reach the bottom sometimes)
+              const offset = p.x - tr.x;
+              const side = Math.abs(offset) > 1.5 ? Math.sign(offset) : (Math.random() < 0.5 ? -1 : 1);
+              p.x = tr.x + side * Math.max(Math.abs(offset), tr.trunkRadius * ts + pHitR * 0.55);
+              p.vx = side * randRange(110, 155);
+              p.vy = -Math.max(175, Math.abs(p.vy) * randRange(0.82, 0.96));
+              p.veer += side * randRange(45, 80);
+              p.rotSpeed = side * randRange(5, 9);
+              SoundFX.playYardTreeBounce();
+              spawnBurst(particles, tr.x, tr.y - 24, 6, 8, ["#d46e22", "#e8a135", "#6b4125"], [45, 130], [3, 5.5], "circle", 240);
+              addPopup(popups, tr.x, tr.y - 34, "BOUNCE!", "#ffe58a", 19);
+              addShake(4.5);
+              continue;
+            }
+            // 25%: Break with -50 pt penalty
+            p.state = "exploded";
+            roundStats.yardTreeBreaks++;
+            spawnPumpkinExplosion(p);
+            addScore(SCORE.YARD_TREE_BREAK);
+            SoundFX.playTreeSmash();
+            addPopup(popups, tr.x, tr.y - 34, "BROKE! -50", "#ff9b85", 19);
+            addShake(5.5);
+            return;
+          }
+
+          p.state = "exploded";
           roundStats.treeHits++;
           spawnPumpkinExplosion(p);
 

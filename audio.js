@@ -144,6 +144,13 @@ const SoundFX = (() => {
     playNoise(0.14, 2400, "highpass", 0.8, 0.1, 0.02);
   }
 
+  function playYardTreeBounce() {
+    // Hollow wood knock + quick deflecting boing
+    playTone(185, 92, 0.11, "triangle", 0.22);
+    playTone(250, 390, 0.13, "sine", 0.12, 0.02);
+    playNoise(0.08, 720, "bandpass", 1.4, 0.12);
+  }
+
   function playCreekSplash() {
     playNoise(0.38, 1200, "bandpass", 0.7, 0.22, 0, 380);
     playTone(360, 620, 0.09, "sine", 0.09, 0.08);
@@ -419,6 +426,7 @@ const SoundFX = (() => {
     playTrashcan,
     playTrashcanRim,
     playTreeSmash,
+    playYardTreeBounce,
     playCreekSplash,
     playRottenSplit,
     playTurkey,

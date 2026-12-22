@@ -15,6 +15,7 @@ const Chunkin = (() => {
     CREEK: 300,
     AIR_COMBO: 50,
     ROTTEN: -50,
+    YARD_TREE_BREAK: -50,
     DEER: -100,
     TURKEY: -100,
     FLASH: -150,
@@ -269,6 +270,7 @@ const Chunkin = (() => {
       hitRamp: false,
       hitTrashcan: false,
       hitFlash: false,
+      hitYardTree: false,
       hitAnimals: new Set(),
       driftVx: 0,
       doneTimer: 0,
@@ -313,6 +315,20 @@ const Chunkin = (() => {
       shakeTimer: 0,
       hitCount: 0
     }));
+
+    // Lone narrow yard tree just past the launch crest (~25% from the right edge)
+    trees.push({
+      id: trees.length,
+      x: Math.round(W * 0.75), // 338 (25% from right edge of W=450)
+      y: 590,                  // just past LAUNCH_Y (695)
+      trunkRadius: 8,          // narrower than regular trees (14-16) even with foreground perspective scale
+      canopyRadius: 19,        // narrower, compact canopy (~39px wide vs ~51px woodline canopies)
+      color: "#d46e22",
+      shadeColor: "rgba(32, 42, 14, 0.24)",
+      shakeTimer: 0,
+      hitCount: 0,
+      isYardTree: true
+    });
 
     const flash = {
       x: 412,
@@ -499,6 +515,7 @@ const Chunkin = (() => {
       rampHits: 0,
       trashcanHits: 0,
       treeHits: 0,
+      yardTreeBreaks: 0,
       creekHits: 0,
       airCombos: 0,
       rottenSplits: 0,
