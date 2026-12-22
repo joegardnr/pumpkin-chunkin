@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#3b2416">
+  <title>Pumpkin Chunkin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="viewport-wrap">
+    <main class="game-shell" id="gameShell">
+      <canvas id="gameCanvas" width="450" height="800" aria-label="Pumpkin Chunkin game canvas"></canvas>
+
+      <!-- Top HUD -->
+      <header class="hud hidden" id="hudBar">
+        <div class="hud-group">
+          <span class="hud-pill hud-pill--round" id="hudRound">Round 1/4</span>
+          <span class="hud-pill" id="hudCounter">🎃 10</span>
+        </div>
+        <div class="hud-group">
+          <span class="hud-pill hud-pill--score" id="hudScore">0 pts</span>
+          <button class="hud-icon-btn" id="btnMute" type="button" aria-label="Toggle sound" title="Sound">🔊</button>
+          <button class="hud-icon-btn" id="btnHelp" type="button" aria-label="How to play" title="Help">?</button>
+        </div>
+      </header>
+
+      <!-- Bottom Pumpkin Preview & First-Roll Hint -->
+      <div class="bottom-bar hidden" id="bottomBar">
+        <div class="aim-hint" id="aimHint">Slide left or right, then release to roll!</div>
+        <div class="pumpkin-preview" id="pumpkinPreview">
+          <span class="preview-swatch" id="previewSwatch"></span>
+          <span id="previewText">Medium Round Pumpkin</span>
+        </div>
+      </div>
+
+      <!-- Title / Start Overlay -->
+      <section class="overlay active" id="startOverlay" aria-label="Start screen">
+        <div class="card">
+          <div class="title-icons" aria-hidden="true">🎃🍂🗑️</div>
+          <span class="card-kicker">Thanksgiving at Flash &amp; Mimzy's</span>
+          <h1 class="card-title">Pumpkin Chunkin</h1>
+          <p class="card-subtitle">
+            Roll real pumpkins down the big backyard hill into the woods &amp; creek!
+            Watch out for wobbly shapes, rotten ones, passing wildlife, and Flash.
+          </p>
+
+          <div class="score-legend">
+            <div class="legend-item"><span>↗ Ramp Jump</span><span class="legend-pts legend-pts--pos">+100</span></div>
+            <div class="legend-item"><span>💥 Tree Smash</span><span class="legend-pts legend-pts--pos">+150</span></div>
+            <div class="legend-item"><span>🗑️ Trashcan</span><span class="legend-pts legend-pts--pos">+250</span></div>
+            <div class="legend-item"><span>💧 Creek Splash</span><span class="legend-pts legend-pts--pos">+300</span></div>
+            <div class="legend-item"><span>🪰 Rotten Split</span><span class="legend-pts legend-pts--neg">-50</span></div>
+            <div class="legend-item"><span>🦌🦃 Deer/Turkey</span><span class="legend-pts legend-pts--neg">-100</span></div>
+            <div class="legend-item legend-item--wide"><span>👓 Hit Flash</span><span class="legend-pts legend-pts--neg">-150</span></div>
+          </div>
+
+          <div class="high-score-badge hidden" id="titleHighScore">🏆 High Score: 0</div>
+
+          <button class="btn-primary" id="btnStart" type="button">Roll Pumpkins!</button>
+          <p class="tiny-note">4 rounds × 10 pumpkins + Mimzy's Hot Chocolate Bonus</p>
+        </div>
+      </section>
+
+      <!-- Help Overlay -->
+      <section class="overlay" id="helpOverlay" aria-label="How to play">
+        <div class="card">
+          <span class="card-kicker">Quick Guide</span>
+          <h2 class="card-title card-title--sm">How to Play</h2>
+          <div class="help-controls">
+            <p><strong>Touch / Mouse:</strong> Touch and slide left or right along the hill to line up your pumpkin, then let go to roll it down!</p>
+            <p style="margin-top:6px;"><strong>Keyboard:</strong> ←/→ (or A/D) slide side to side, Space/Enter release.</p>
+            <p style="margin-top:6px;"><strong>Bonus Round:</strong> Slide your mug side-to-side to catch marshmallows Mimzy tosses!</p>
+          </div>
+          <div class="score-legend">
+            <div class="legend-item"><span>↗ Ramp</span><span class="legend-pts legend-pts--pos">+100</span></div>
+            <div class="legend-item"><span>✨ Air Combo</span><span class="legend-pts legend-pts--pos">+50</span></div>
+            <div class="legend-item"><span>💥 Tree</span><span class="legend-pts legend-pts--pos">+150</span></div>
+            <div class="legend-item"><span>🗑️ Trashcan</span><span class="legend-pts legend-pts--pos">+250</span></div>
+            <div class="legend-item"><span>💧 Creek</span><span class="legend-pts legend-pts--pos">+300</span></div>
+            <div class="legend-item"><span>🪰 Rotten</span><span class="legend-pts legend-pts--neg">-50</span></div>
+            <div class="legend-item"><span>🦌🦃 Wildlife</span><span class="legend-pts legend-pts--neg">-100</span></div>
+            <div class="legend-item"><span>👓 Flash</span><span class="legend-pts legend-pts--neg">-150</span></div>
+          </div>
+          <button class="btn-primary" id="btnResume" type="button">Resume</button>
+        </div>
+      </section>
+
+      <!-- Round Summary Overlay -->
+      <section class="overlay" id="roundSummaryOverlay" aria-label="Round summary">
+        <div class="card">
+          <span class="card-kicker" id="roundSummaryKicker">Round 1 Complete</span>
+          <h2 class="card-title card-title--sm" id="roundSummaryTitle">Crisp Morning</h2>
+          <div class="stat-big" id="roundSummaryScore">+0</div>
+          <div class="breakdown-list" id="roundBreakdown"></div>
+          <button class="btn-primary" id="btnNextRound" type="button">Next Round</button>
+        </div>
+      </section>
+
+      <!-- Bonus Round Intro Overlay -->
+      <section class="overlay" id="bonusIntroOverlay" aria-label="Bonus round intro">
+        <div class="card card--cozy">
+          <div class="title-icons" aria-hidden="true">☕✨🤍</div>
+          <span class="card-kicker card-kicker--cocoa">Bonus Round</span>
+          <h2 class="card-title card-title--sm card-title--cocoa">Hot Chocolate with Mimzy</h2>
+          <p class="card-subtitle">
+            All 40 pumpkins are down the hill! Time to warm up inside.
+            Slide your mug left and right to catch marshmallows Mimzy tosses for 25 seconds!
+          </p>
+          <div class="score-legend">
+            <div class="legend-item"><span>🤍 Mini Puff</span><span class="legend-pts legend-pts--pos">+25</span></div>
+            <div class="legend-item"><span>☁️ Jumbo Puff</span><span class="legend-pts legend-pts--pos">+50</span></div>
+            <div class="legend-item legend-item--wide"><span>⭐ Golden Toasted Puff</span><span class="legend-pts legend-pts--pos">+100</span></div>
+          </div>
+          <button class="btn-primary btn-primary--cocoa" id="btnStartBonus" type="button">Grab Your Mug!</button>
+        </div>
+      </section>
+
+      <!-- Final Game Over / Celebration Overlay -->
+      <section class="overlay" id="gameOverOverlay" aria-label="Final score">
+        <div class="card card--cozy">
+          <div class="title-icons" aria-hidden="true">🦃🎃☕</div>
+          <span class="card-kicker">Thanksgiving Tradition Complete!</span>
+          <h2 class="card-title card-title--sm">Final Score</h2>
+          <div class="new-record-banner hidden" id="newRecordBanner">🏆 NEW FAMILY RECORD!</div>
+          <div class="stat-big stat-big--cocoa" id="finalTotalScore">0</div>
+          <div class="rank-pill" id="finalRank">Backyard Legend</div>
+          <div class="breakdown-list" id="finalBreakdown"></div>
+          <button class="btn-primary" id="btnPlayAgain" type="button">Play Again</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="entities.js"></script>
+  <script src="renderer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
