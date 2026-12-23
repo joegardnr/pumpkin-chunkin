@@ -273,6 +273,7 @@
   function startNewGame() {
     SoundFX.unlock();
     SoundFX.stopSongs();
+    SoundFX.stopCozyMusic(0.25);
     roundIndex = 0;
     totalScore = 0;
     roundScores = [];
@@ -288,6 +289,7 @@
 
   function startRound(idx) {
     SoundFX.stopSongs();
+    SoundFX.stopCozyMusic(0.25);
     roundIndex = idx;
     field = createField(idx);
     pumpkins = [];
@@ -390,6 +392,9 @@
   }
 
   function startBonusIntro() {
+    SoundFX.unlock();
+    SoundFX.stopSongs();
+    SoundFX.startCozyMusic();
     mode = "BONUS_INTRO";
     bonus = createBonusState();
     setOverlay(bonusIntroOverlay);
@@ -398,6 +403,7 @@
 
   function startBonusPlay() {
     SoundFX.unlock();
+    SoundFX.startCozyMusic();
     mode = "BONUS_PLAYING";
     bonus = createBonusState();
     bonusTargetX = bonus.mug.x;
@@ -408,6 +414,7 @@
 
   function finishGame() {
     mode = "GAME_OVER";
+    SoundFX.stopCozyMusic(0.45);
     SoundFX.playVictory();
     const isNewRecord = totalScore > highScore;
     if (isNewRecord) {

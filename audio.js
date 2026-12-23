@@ -5,6 +5,13 @@ const SoundFX = (() => {
   let noiseBuffer = null;
   let songGain = null;
   let activeSongOscs = [];
+  let cozyGain = null;
+  let cozyDesired = false;
+  let cozyRunning = false;
+  let cozyTimer = null;
+  let cozyBarIndex = 0;
+  let cozyNextBarTime = 0;
+  let cozyNodes = [];
 
   function ensureContext() {
     if (muted) return null;
@@ -56,8 +63,12 @@ const SoundFX = (() => {
     }
     if (muted) {
       stopSongs();
+      haltCozyAudio(0);
     } else {
       ensureContext();
+      if (cozyDesired) {
+        startCozyMusic();
+      }
     }
     return muted;
   }
@@ -416,6 +427,230 @@ const SoundFX = (() => {
     playMelody(seq, "triangle", 0.13, 0.165);
   }
 
+  // ==================== COZY HOT CHOCOLATE BONUS MUSIC ====================
+  // 16-bar 3/4 cozy waltz in F Major (~27.7s loop at 104 BPM)
+  const COZY_BPM = 104;
+  const COZY_BARS = [
+    { bass: 41, chord: [53, 57, 60, 64], melody: [[0, 1.0, 69], [1.0, 1.0, 72], [2.0, 1.0, 76]] }, // Fmaj7
+    { bass: 45, chord: [55, 57, 60, 64], melody: [[0, 1.5, 79], [1.5, 0.5, 76], [2.0, 1.0, 72]] }, // Am7
+    { bass: 46, chord: [53, 57, 58, 62], melody: [[0, 2.0, 74], [2.0, 1.0, 72]] },                 // Bbmaj7
+    { bass: 48, chord: [52, 55, 58, 62], melody: [[0, 1.0, 70], [1.0, 1.0, 69], [2.0, 1.0, 67]] }, // C9
+    { bass: 50, chord: [53, 57, 60, 62], melody: [[0, 1.5, 69], [1.5, 0.5, 65], [2.0, 1.0, 69]] }, // Dm7
+    { bass: 45, chord: [55, 57, 60, 64], melody: [[0, 2.0, 72], [2.0, 1.0, 76]] },                 // Am7
+    { bass: 43, chord: [53, 55, 58, 62], melody: [[0, 1.5, 74], [1.5, 0.5, 72], [2.0, 1.0, 70]] }, // Gm7
+    { bass: 48, chord: [52, 55, 58, 62], melody: [[0, 1.0, 69], [1.0, 2.0, 67]] },                 // C9
+    { bass: 46, chord: [53, 57, 58, 62], melody: [[0, 1.5, 77], [1.5, 0.5, 74], [2.0, 1.0, 72]] }, // Bbmaj7
+    { bass: 46, chord: [53, 55, 58, 61], melody: [[0, 2.0, 73], [2.0, 1.0, 70]] },                 // Bbm6
+    { bass: 41, chord: [53, 57, 60, 64], melody: [[0, 2.0, 72], [2.0, 1.0, 69]] },                 // Fmaj7
+    { bass: 50, chord: [53, 57, 60, 62], melody: [[0, 1.0, 65], [1.0, 1.0, 69], [2.0, 1.0, 72]] }, // Dm7
+    { bass: 43, chord: [53, 55, 58, 62], melody: [[0, 1.5, 74], [1.5, 0.5, 72], [2.0, 1.0, 70]] }, // Gm7
+    { bass: 48, chord: [52, 55, 58, 62], melody: [[0, 1.0, 76], [1.0, 1.0, 74], [2.0, 1.0, 72]] }, // C9
+    { bass: 41, chord: [53, 57, 60, 64], melody: [[0, 2.0, 69], [2.0, 1.0, 65]] },                 // Fmaj7
+    { bass: 48, chord: [53, 55, 58, 62], melody: [[0, 2.0, 67]] }                                  // C9sus4
+  ];
+
+  function scheduleCozyBass(c, dest, midi, startT, dur) {
+    const osc = c.createOscillator();
+    const filter = c.createBiquadFilter();
+    const gain = c.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(midiToFreq(midi), startT);
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(340, startT);
+    gain.gain.setValueAtTime(0.0001, startT);
+    gain.gain.linearRampToValueAtTime(0.075, startT + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    const stopT = startT + dur + 0.04;
+    osc.start(startT);
+    osc.stop(stopT);
+    cozyNodes.push({ node: osc, stopTime: stopT });
+  }
+
+  function scheduleCozyChord(c, dest, notes, startT, dur, vol, rollStep) {
+    notes.forEach((midi, idx) => {
+      const noteStart = startT + idx * rollStep;
+      const osc = c.createOscillator();
+      const filter = c.createBiquadFilter();
+      const gain = c.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(midiToFreq(midi), noteStart);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(950, noteStart);
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.linearRampToValueAtTime(vol, noteStart + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      const stopT = noteStart + dur + 0.04;
+      osc.start(noteStart);
+      osc.stop(stopT);
+      cozyNodes.push({ node: osc, stopTime: stopT });
+    });
+  }
+
+  function scheduleCozyMelody(c, dest, midi, startT, dur) {
+    const freq = midiToFreq(midi);
+    const filter = c.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(2400, startT);
+    filter.connect(dest);
+
+    // Warm celesta fundamental
+    const osc1 = c.createOscillator();
+    const g1 = c.createGain();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(freq, startT);
+    g1.gain.setValueAtTime(0.0001, startT);
+    g1.gain.linearRampToValueAtTime(0.055, startT + 0.014);
+    g1.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    osc1.connect(g1);
+    g1.connect(filter);
+    const stop1 = startT + dur + 0.04;
+    osc1.start(startT);
+    osc1.stop(stop1);
+    cozyNodes.push({ node: osc1, stopTime: stop1 });
+
+    // Gentle octave-up music-box shimmer
+    const shimmerDur = Math.max(0.08, dur * 0.65);
+    const osc2 = c.createOscillator();
+    const g2 = c.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(freq * 2, startT);
+    g2.gain.setValueAtTime(0.0001, startT);
+    g2.gain.linearRampToValueAtTime(0.012, startT + 0.012);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startT + shimmerDur);
+    osc2.connect(g2);
+    g2.connect(filter);
+    const stop2 = startT + shimmerDur + 0.04;
+    osc2.start(startT);
+    osc2.stop(stop2);
+    cozyNodes.push({ node: osc2, stopTime: stop2 });
+  }
+
+  function scheduleCozyBrush(c, dest, startT) {
+    if (!noiseBuffer) return;
+    const dur = 0.045;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = c.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(2600, startT);
+    filter.Q.setValueAtTime(1.6, startT);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.0001, startT);
+    gain.gain.linearRampToValueAtTime(0.009, startT + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    const stopT = startT + dur + 0.02;
+    src.start(startT);
+    src.stop(stopT);
+    cozyNodes.push({ node: src, stopTime: stopT });
+  }
+
+  function scheduleCozyBars() {
+    if (!cozyRunning || !cozyGain || muted || !ctx) return;
+    const now = ctx.currentTime;
+    cozyNodes = cozyNodes.filter((entry) => entry.stopTime > now);
+    if (cozyNextBarTime < now) {
+      cozyNextBarTime = now + 0.03;
+    }
+
+    const secPerBeat = 60 / COZY_BPM;
+    const barDur = secPerBeat * 3;
+    const dest = cozyGain;
+
+    while (cozyNextBarTime < now + 0.75) {
+      const bar = COZY_BARS[cozyBarIndex];
+      const t0 = cozyNextBarTime;
+
+      scheduleCozyBass(ctx, dest, bar.bass, t0, secPerBeat * 2.2);
+      scheduleCozyChord(ctx, dest, bar.chord, t0, secPerBeat * 1.8, 0.022, 0.018);
+      scheduleCozyChord(ctx, dest, bar.chord, t0 + secPerBeat, secPerBeat * 0.75, 0.012, 0.0);
+      scheduleCozyChord(ctx, dest, bar.chord, t0 + secPerBeat * 2, secPerBeat * 0.75, 0.012, 0.0);
+      scheduleCozyBrush(ctx, dest, t0 + secPerBeat);
+      scheduleCozyBrush(ctx, dest, t0 + secPerBeat * 2);
+
+      for (const [beatOffset, durBeats, midi] of bar.melody) {
+        scheduleCozyMelody(ctx, dest, midi, t0 + beatOffset * secPerBeat, durBeats * secPerBeat * 1.1);
+      }
+
+      cozyBarIndex = (cozyBarIndex + 1) % COZY_BARS.length;
+      cozyNextBarTime += barDur;
+    }
+  }
+
+  function stopCozyNodesNow(nodes, gainNode) {
+    for (const entry of nodes) {
+      try {
+        entry.node.stop();
+        entry.node.disconnect();
+      } catch {
+        // already stopped
+      }
+    }
+    if (gainNode) {
+      try {
+        gainNode.disconnect();
+      } catch {
+        // already disconnected
+      }
+    }
+  }
+
+  function haltCozyAudio(fadeSec = 0) {
+    if (cozyTimer) {
+      clearInterval(cozyTimer);
+      cozyTimer = null;
+    }
+    cozyRunning = false;
+    const prevGain = cozyGain;
+    const prevNodes = cozyNodes;
+    cozyGain = null;
+    cozyNodes = [];
+
+    if (prevGain && ctx && fadeSec > 0) {
+      const t = ctx.currentTime;
+      try {
+        prevGain.gain.cancelScheduledValues(t);
+        prevGain.gain.setValueAtTime(Math.max(0.0001, prevGain.gain.value), t);
+        prevGain.gain.exponentialRampToValueAtTime(0.0001, t + fadeSec);
+      } catch {
+        // ignore ramp edge cases
+      }
+      setTimeout(() => stopCozyNodesNow(prevNodes, prevGain), Math.ceil((fadeSec + 0.06) * 1000));
+    } else {
+      stopCozyNodesNow(prevNodes, prevGain);
+    }
+  }
+
+  function startCozyMusic() {
+    cozyDesired = true;
+    const c = ensureContext();
+    if (!c || muted || cozyRunning) return;
+    cozyGain = c.createGain();
+    const t = c.currentTime;
+    cozyGain.gain.setValueAtTime(0.0001, t);
+    cozyGain.gain.linearRampToValueAtTime(1.0, t + 0.45);
+    cozyGain.connect(c.destination);
+
+    cozyBarIndex = 0;
+    cozyNextBarTime = t + 0.05;
+    cozyRunning = true;
+    scheduleCozyBars();
+    cozyTimer = setInterval(scheduleCozyBars, 200);
+  }
+
+  function stopCozyMusic(fadeSec = 0.5) {
+    cozyDesired = false;
+    haltCozyAudio(fadeSec);
+  }
+
   return {
     unlock,
     toggleMute,
@@ -440,6 +675,8 @@ const SoundFX = (() => {
     playFloridaFightSong,
     playVandyFightSong,
     playCardinals,
-    playEasterEggHit
+    playEasterEggHit,
+    startCozyMusic,
+    stopCozyMusic
   };
 })();
